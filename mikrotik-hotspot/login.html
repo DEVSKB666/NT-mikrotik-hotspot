@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <title>เข้าสู่ระบบ WiFi · $(identity)</title>
+  <link rel="stylesheet" href="portal.css">
+  $(if chap-id)<script src="md5.js"></script>$(endif)
+</head>
+<body>
+  $(if chap-id)
+  <form name="sendin" action="$(link-login-only)" method="post" style="display:none">
+    <input type="hidden" name="username"><input type="hidden" name="password">
+    <input type="hidden" name="dst" value="$(link-orig)"><input type="hidden" name="popup" value="true">
+  </form>
+  <script>
+    function doLogin(){document.sendin.username.value=document.login.username.value;document.sendin.password.value=hexMD5('$(chap-id)'+document.login.password.value+'$(chap-challenge)');document.sendin.submit();return false}
+  </script>
+  $(endif)
+  <main class="page">
+    <section class="visual">
+      <div class="brand"><span class="mark"><span class="wifi-icon"><i></i></span></span><span>$(identity) WiFi</span></div>
+      <div class="hero"><span class="kicker">Fast · Secure · Connected</span><h1>เชื่อมต่อ<br>โลกของคุณ</h1><p>WiFi ความเร็วสูง ปลอดภัย และพร้อมให้คุณใช้งาน เพียงเข้าสู่ระบบด้วยบัญชีหรือ Voucher ที่ได้รับ</p></div>
+      <div class="benefits"><span><i></i>เชื่อมต่อปลอดภัย</span><span><i></i>ใช้งานได้ทุกอุปกรณ์</span><span><i></i>ช่วยเหลือตลอดเวลา</span></div>
+    </section>
+    <section class="panel">
+      <div class="login-box">
+        <div class="brand mobile-brand"><span class="mark"><span class="wifi-icon"><i></i></span></span><span>$(identity) WiFi</span></div>
+        <span class="kicker" style="color:#087553">Welcome to our network</span>
+        <h2>เข้าสู่ระบบ WiFi</h2><p class="sub">กรอกชื่อผู้ใช้และรหัสผ่านเพื่อเชื่อมต่ออินเทอร์เน็ต</p>
+        $(if error)<div class="error">$(error)</div>$(endif)
+        <form name="login" action="$(link-login-only)" method="post" $(if chap-id)onsubmit="return doLogin()"$(endif)>
+          <input type="hidden" name="dst" value="$(link-orig)"><input type="hidden" name="popup" value="true">
+          <div class="field"><label>ชื่อผู้ใช้ / Voucher</label><div class="input"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg><input name="username" value="$(username)" autocomplete="username" placeholder="กรอกชื่อผู้ใช้" required autofocus></div></div>
+          <div class="field"><label>รหัสผ่าน</label><div class="input"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><input name="password" type="password" autocomplete="current-password" placeholder="กรอกรหัสผ่าน" required></div></div>
+          <button class="submit" type="submit">เชื่อมต่ออินเทอร์เน็ต →</button>
+        </form>
+        $(if trial == 'yes')<p class="terms"><a href="$(link-login-only)?dst=$(link-orig-esc)&amp;username=T-$(mac-esc)">ทดลองใช้งานฟรี</a></p>$(endif)
+        <p class="terms">เมื่อเชื่อมต่อ ถือว่าคุณยอมรับ <a href="#">เงื่อนไขการใช้งาน</a> และ <a href="#">นโยบายความเป็นส่วนตัว</a></p>
+        <div class="help"><span>มีปัญหาในการเชื่อมต่อ?</span><strong>ติดต่อผู้ดูแลระบบ</strong></div>
+      </div>
+    </section>
+  </main>
+  <div class="footer-id">$(identity) · $(mac)</div>
+</body>
+</html>
