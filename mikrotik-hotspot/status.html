@@ -1,1 +1,39 @@
-<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>สถานะ WiFi · $(identity)</title><link rel="stylesheet" href="portal.css"></head><body><main class="page"><section class="visual"><div class="brand"><span class="mark"><span class="wifi-icon"><i></i></span></span><span>$(identity) WiFi</span></div><div class="hero"><span class="kicker">You are connected</span><h1>ออนไลน์แล้ว<br>ใช้งานได้เลย</h1><p>ขอให้สนุกกับการเชื่อมต่อที่รวดเร็ว หากต้องการตรวจสอบเวลาและปริมาณข้อมูล ดูได้ที่แผงสถานะ</p></div><div class="benefits"><span><i></i>Connection active</span><span><i></i>IP $(ip)</span></div></section><section class="panel"><div class="login-box"><div class="brand mobile-brand"><span class="mark"><span class="wifi-icon"><i></i></span></span><span>$(identity) WiFi</span></div><div class="status-card"><div class="status-top"><strong>สถานะการเชื่อมต่อ</strong><span class="online"><i></i>ONLINE</span></div><div class="user-circle">$(username)</div><h2>$(username)</h2><p class="sub">$(ip) · $(mac)</p><div class="stat-grid"><div class="stat"><span>เชื่อมต่อแล้ว</span><strong>$(uptime)</strong></div><div class="stat"><span>เวลาคงเหลือ</span><strong>$(session-time-left)</strong></div><div class="stat"><span>ดาวน์โหลด</span><strong>$(bytes-out-nice)</strong></div><div class="stat"><span>อัปโหลด</span><strong>$(bytes-in-nice)</strong></div></div><a class="logout" href="$(link-logout)">ออกจากระบบ WiFi</a></div></div></section></main></body></html>
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+  <meta http-equiv="refresh" content="60">
+  <title>สถานะ WiFi · $(identity)</title>
+  <link rel="stylesheet" href="portal.css">
+</head>
+<body class="status-page">
+  <main class="status-shell">
+    <header class="status-nav">
+      <div class="brand"><span class="mark"><span class="wifi-icon"><i></i></span></span><span>$(identity) WiFi</span></div>
+      <span class="online"><i></i>เชื่อมต่อแล้ว</span>
+    </header>
+    <section class="status-hero-card">
+      <div class="status-welcome">
+        <span class="kicker">Connected successfully</span>
+        <div class="success-orb"><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m5 12 4 4L19 6"/></svg></div>
+        <h1>ออนไลน์แล้ว</h1>
+        <p>อุปกรณ์ของคุณเชื่อมต่ออินเทอร์เน็ตเรียบร้อยแล้ว หน้านี้จะอัปเดตข้อมูลให้อัตโนมัติ</p>
+        <div class="identity-row"><span><small>บัญชี</small><strong>$(username)</strong></span><span><small>IP Address</small><strong>$(ip)</strong></span></div>
+      </div>
+      <div class="status-details">
+        <div class="status-details-head"><div><span class="eyebrow-status">Connection overview</span><h2>รายละเอียดการใช้งาน</h2></div><span class="device-pill">$(mac)</span></div>
+        <div class="usage-grid">
+          <article class="usage-item featured-usage"><span class="usage-icon">⏱</span><small>ใช้งานแล้ว</small><strong>$(uptime)</strong></article>
+          <article class="usage-item"><span class="usage-icon">⌛</span><small>เวลาคงเหลือ</small><strong>$(if session-time-left)$(session-time-left)$(else)ไม่จำกัด$(endif)</strong></article>
+          <article class="usage-item"><span class="usage-icon">↓</span><small>ดาวน์โหลด</small><strong>$(bytes-out-nice)</strong></article>
+          <article class="usage-item"><span class="usage-icon">↑</span><small>อัปโหลด</small><strong>$(bytes-in-nice)</strong></article>
+        </div>
+        <div class="status-actions"><a class="continue-btn" href="$(link-orig)">ใช้งานอินเทอร์เน็ตต่อ</a><a class="logout-btn" href="$(link-logout)">ออกจากระบบ</a></div>
+        <p class="status-help">หากเชื่อมต่อไม่ได้ กรุณาปิด–เปิด WiFi แล้วลองอีกครั้ง</p>
+      </div>
+    </section>
+    <footer class="status-footer"><span>N&T Free WiFi</span><span>Secure HotSpot · $(identity)</span></footer>
+  </main>
+</body>
+</html>
