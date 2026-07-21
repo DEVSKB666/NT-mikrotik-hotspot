@@ -28,10 +28,10 @@
 - RouterOS API: `192.168.10.1:8728`
 - HotSpot: `nt-wifi-hotspot`
 - HotSpot เดิม: `WIFI-IOT`, VLAN 10, `192.168.10.0/24`
-- เครือข่ายเป้าหมาย: `CLIENT`, VLAN 200, `192.168.200.0/24`
+- เครือข่ายผู้ใช้ Free WiFi: `WIFI-IOT`, VLAN 10, `192.168.10.0/24`
 - Free profile: `free-wifi`, ค่าเริ่มต้น 2 ชั่วโมง, 5M/5M, Session ละ 1 ชั่วโมง
 
-บัญชี API ควรใช้ group ที่มี `read`, `write`, `test`, `api` และ Allowed Address ต้องรวม IP/subnet ของเครื่อง Dashboard ทั้งในวง 10 และวง 200 ระหว่างย้ายระบบ ห้ามเปิด API 8728 ออก Internet
+บัญชี API ควรใช้ group ที่มี `read`, `write`, `test`, `api` และจำกัด Allowed Address เป็น `192.168.10.0/24` สำหรับระบบปัจจุบัน ห้ามเปิด API 8728 ออก Internet
 
 ## Captive Portal
 
