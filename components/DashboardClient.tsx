@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -94,6 +94,18 @@ export default function DashboardClient({
   const [modal, setModal] = useState<"user" | "voucher" | null>(null);
   const [toast, setToast] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const timer = window.setInterval(async () => {
+      const response = await fetch("/api/dashboard", { cache: "no-store" }).catch(() => null);
+      if (mounted && response?.ok) setData(await response.json());
+    }, 5000);
+    return () => {
+      mounted = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   function notify(message: string) {
     setToast(message);
@@ -366,7 +378,7 @@ function Overview({
           <div className="card-head">
             <div>
               <h3>การใช้งานเครือข่าย</h3>
-              <p>ปริมาณข้อมูลรายชั่วโมง (Mbps)</p>
+              <p>อัตรารับส่งข้อมูลจริงจาก WAN (Mbps)</p>
             </div>
             <div className="legend">
               <span>

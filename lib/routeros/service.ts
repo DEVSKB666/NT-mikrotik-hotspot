@@ -5,6 +5,46 @@ import { withRouter } from "./client";
 const num = (value?: string) => Number(value || 0);
 const yes = (value?: string) => value === "true";
 
+type TrafficPoint = DashboardData["traffic"][number];
+type TrafficCounter = { interfaceName: string; rx: number; tx: number; at: number };
+
+let previousTrafficCounter: TrafficCounter | null = null;
+let trafficHistory: TrafficPoint[] = [];
+
+function sampleWanTraffic(rows: Record<string, string>[]): TrafficPoint[] {
+  const preferredName = process.env.MIKROTIK_WAN_INTERFACE || "ether1";
+  const wan = rows.find((row) => row.name === preferredName)
+    || rows.find((row) => row.type === "ether" && row.running === "true" && row.disabled !== "true");
+  if (!wan) return trafficHistory;
+
+  const current: TrafficCounter = {
+    interfaceName: wan.name,
+    rx: num(wan["rx-byte"]),
+    tx: num(wan["tx-byte"]),
+    at: Date.now(),
+  };
+  const previous = previousTrafficCounter;
+  previousTrafficCounter = current;
+
+  if (!previous || previous.interfaceName !== current.interfaceName) {
+    trafficHistory = [{ time: new Date(current.at).toLocaleTimeString("th-TH", { hour12: false }), download: 0, upload: 0 }];
+    return trafficHistory;
+  }
+
+  const elapsedSeconds = (current.at - previous.at) / 1000;
+  if (elapsedSeconds < 1 || current.rx < previous.rx || current.tx < previous.tx) return trafficHistory;
+
+  trafficHistory = [
+    ...trafficHistory,
+    {
+      time: new Date(current.at).toLocaleTimeString("th-TH", { hour12: false }),
+      download: Number((((current.rx - previous.rx) * 8) / elapsedSeconds / 1_000_000).toFixed(2)),
+      upload: Number((((current.tx - previous.tx) * 8) / elapsedSeconds / 1_000_000).toFixed(2)),
+    },
+  ].slice(-24);
+  return trafficHistory;
+}
+
 export async function getDashboardData(): Promise<DashboardData> {
   if (process.env.DEMO_MODE !== "false" || !process.env.MIKROTIK_USERNAME) return demoDashboard();
   return withRouter(async (router) => {
@@ -39,7 +79,7 @@ export async function getDashboardData(): Promise<DashboardData> {
         cpuLoad: num(r["cpu-load"]), memoryUsed: num(r["total-memory"]) - num(r["free-memory"]), memoryTotal: num(r["total-memory"]),
       },
       users, active, interfaces, profiles: profileRows.map((x) => x.name),
-      traffic: demoDashboard().traffic,
+      traffic: sampleWanTraffic(interfaceRows),
     };
   });
 }
