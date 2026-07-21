@@ -66,7 +66,7 @@
         event.preventDefault();var button=document.getElementById('register-button'),error=document.getElementById('register-error'),form=new FormData(event.target);
         button.disabled=true;button.textContent='กำลังสมัคร...';error.hidden=true;
         try{
-          var response=await fetch('http://192.168.10.252:3000/api/public/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fullName:form.get('fullName'),phone:form.get('phone'),macAddress:'$(mac)',clientIp:'$(ip)'})});
+          var response=await fetch('http://192.168.10.244:3000/api/public/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fullName:form.get('fullName'),phone:form.get('phone'),macAddress:'$(mac)',clientIp:'$(ip)'})});
           var result=await response.json();if(!response.ok)throw new Error(result.error||'สมัครสมาชิกไม่สำเร็จ');
           button.textContent='กำลังเชื่อมต่อ...';loginWith(result.username,result.password);
         }catch(e){error.textContent=e.message||'ไม่สามารถติดต่อระบบสมัครสมาชิก';error.hidden=false;button.disabled=false;button.textContent='สมัครและเชื่อมต่อ WiFi →'}

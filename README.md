@@ -37,7 +37,7 @@
 
 ไฟล์สำหรับ MikroTik อยู่ใน `mikrotik-hotspot/` และต้องเก็บ `md5.js` เดิมไว้ หน้า `login.html` เรียก API สมัครสมาชิกที่:
 
-`http://192.168.10.252:3000/api/public/register`
+`http://192.168.10.244:3000/api/public/register`
 
 ก่อน Deploy production ให้เปลี่ยน URL นี้เป็น HTTPS domain จริงของ Dashboard แล้วอัปโหลด `login.html` และ `portal.css` ใหม่ จากนั้นเพิ่ม domain/IP ของ Dashboard ใน WinBox > IP > HotSpot > Walled Garden เพื่อให้ผู้ใช้ที่ยังไม่ Login เข้าถึง API สมัครสมาชิกได้
 
