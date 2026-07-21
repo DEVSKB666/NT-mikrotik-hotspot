@@ -79,7 +79,7 @@ $(if http-header == "Pragma")no-cache$(endif)
         var controller=typeof AbortController!=='undefined'?new AbortController():null;
         var timeout=setTimeout(function(){if(controller)controller.abort()},20000);
         try{
-          var response=await fetch('http://192.168.10.244:3000/api/public/register',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller?controller.signal:undefined,body:JSON.stringify({fullName:form.get('fullName'),phone:form.get('phone'),macAddress:'$(mac)',clientIp:'$(ip)'})});
+          var response=await fetch('http://192.168.10.1:3000/api/public/register',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller?controller.signal:undefined,body:JSON.stringify({fullName:form.get('fullName'),phone:form.get('phone'),macAddress:'$(mac)',clientIp:'$(ip)'})});
           var result=await response.json();if(!response.ok)throw new Error(result.error||'สมัครสมาชิกไม่สำเร็จ');
           button.textContent='กำลังเชื่อมต่อ...';loginWith(result.username,result.password);
         }catch(e){error.textContent=e.name==='AbortError'?'ระบบใช้เวลานานเกินไป กรุณาลองใหม่':(e.message||'ไม่สามารถติดต่อระบบสมัครสมาชิก');error.hidden=false;button.disabled=false;button.textContent='สมัครและเชื่อมต่อ WiFi →'}

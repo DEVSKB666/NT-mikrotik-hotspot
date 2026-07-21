@@ -7,7 +7,7 @@
 3. **เก็บ `md5.js` เดิมของ MikroTik ไว้ในโฟลเดอร์เดียวกัน** เพราะหน้า login เรียกใช้ไฟล์นี้เมื่อ profile ใช้ HTTP-CHAP
 4. ทดสอบจากอุปกรณ์ที่ยังไม่ login โดยเปิดหน้าต่าง Private/Incognito
 
-หน้า `login.html` มีระบบสมัครสมาชิกฟรีและเรียก Dashboard API ที่ `http://192.168.10.244:3000/api/public/register` ก่อนนำขึ้น Server ให้เปลี่ยน URL นี้เป็น HTTPS domain จริง และเพิ่ม domain/IP ใน `IP > HotSpot > Walled Garden` ผ่าน WinBox
+หน้า `login.html` มีระบบสมัครสมาชิกฟรีและเรียก Dashboard API ผ่าน MikroTik hairpin proxy ที่ `http://192.168.10.1:3000/api/public/register` ก่อนนำขึ้น Server ให้เปลี่ยน URL นี้เป็น HTTPS domain จริง และเพิ่ม domain/IP ใน `IP > HotSpot > Walled Garden` ผ่าน WinBox
 
 ที่ Access Point ให้ตั้ง SSID สำหรับ Free WiFi เป็น **Open / No Security** ผู้ใช้จึงไม่ต้องกรอกรหัส WPA และจะถูก MikroTik พาเข้าสู่ Captive Portal แทน
 
