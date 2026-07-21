@@ -1,0 +1,14 @@
+$(if http-status == 302)Hotspot login required$(endif)
+$(if http-header == "Location")$(link-redirect)$(endif)
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="refresh" content="0; url=$(link-redirect)">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>กำลังเปิดหน้าเข้าสู่ระบบ WiFi</title>
+</head>
+<body>
+  <p>กำลังเปิดหน้าเข้าสู่ระบบ WiFi… <a href="$(link-redirect)">แตะที่นี่</a></p>
+</body>
+</html>

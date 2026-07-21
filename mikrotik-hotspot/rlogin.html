@@ -1,0 +1,3 @@
+$(if http-status == 302)Hotspot login required$(endif)
+$(if http-header == "Location")$(link-redirect)$(endif)
+<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=$(link-redirect)"><title>WiFi Login</title></head><body><a href="$(link-redirect)">เข้าสู่ระบบ WiFi</a></body></html>
