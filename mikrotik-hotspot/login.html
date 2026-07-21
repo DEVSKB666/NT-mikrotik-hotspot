@@ -19,8 +19,17 @@ $(if http-header == "Pragma")no-cache$(endif)
     function loginWith(username,password){document.sendin.username.value=username;document.sendin.password.value=hexMD5('$(chap-id)'+password+'$(chap-challenge)');document.sendin.submit();return false}
     function doLogin(){return loginWith(document.login.username.value,document.login.password.value)}
   </script>
+  $(else)
+  <script>
+    function loginWith(username,password){
+      var form=document.forms.login;
+      form.elements.username.value=username;
+      form.elements.password.value=password;
+      form.submit();
+      return false;
+    }
+  </script>
   $(endif)
-  $(if chap-id == '')<script>function loginWith(username,password){document.login.username.value=username;document.login.password.value=password;document.login.submit();return false}</script>$(endif)
   <main class="page">
     <section class="visual">
       <div class="brand"><span class="mark"><span class="wifi-icon"><i></i></span></span><span>$(identity) WiFi</span></div>
