@@ -51,7 +51,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { DashboardData, HotspotUser } from "@/lib/types";
+import type { DashboardData, HotspotProfile, HotspotUser } from "@/lib/types";
 import type { SessionUser } from "@/lib/auth";
 
 type Props = {
@@ -82,6 +82,13 @@ const formatBytes = (value: number) => {
   return `${(value / 1024 ** i).toFixed(i > 2 ? 1 : 0)} ${units[i]}`;
 };
 
+function downloadCsv(filename: string, rows: Array<Array<string | number>>) {
+  const csv = rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n");
+  const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url);
+}
+
 export default function DashboardClient({
   initialData,
   section,
@@ -91,7 +98,9 @@ export default function DashboardClient({
   const router = useRouter();
   const [data, setData] = useState(initialData);
   const [sidebar, setSidebar] = useState(false);
-  const [modal, setModal] = useState<"user" | "voucher" | null>(null);
+  const [modal, setModal] = useState<"user" | "edit-user" | "voucher" | "package" | null>(null);
+  const [selectedPackage, setSelectedPackage] = useState<HotspotProfile | null>(null);
+  const [selectedUser, setSelectedUser] = useState<HotspotUser | null>(null);
   const [toast, setToast] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -206,7 +215,7 @@ export default function DashboardClient({
             <button className="icon-btn" onClick={refresh} aria-label="Refresh">
               <RefreshCw size={17} className={busy ? "spin" : ""} />
             </button>
-            <button className="icon-btn" aria-label="Notifications">
+            <button className="icon-btn" aria-label="Notifications" onClick={() => router.push("/dashboard/logs")}>
               <Bell size={17} />
             </button>
             <div className="user-pill">
@@ -244,17 +253,18 @@ export default function DashboardClient({
               setData={setData}
               onAdd={() => setModal("user")}
               notify={notify}
+              edit={(user) => { setSelectedUser(user); setModal("edit-user"); }}
             />
           )}
           {activeNav.id === "sessions" && (
-            <Sessions data={data} setData={setData} notify={notify} />
+            <Sessions data={data} setData={setData} notify={notify} onRefresh={refresh} />
           )}
-          {activeNav.id === "packages" && <Packages data={data} />}
+          {activeNav.id === "packages" && <Packages data={data} setData={setData} notify={notify} edit={(item) => { setSelectedPackage(item); setModal("package"); }} add={() => { setSelectedPackage(null); setModal("package"); }} />}
           {activeNav.id === "vouchers" && (
-            <Vouchers data={data} onCreate={() => setModal("voucher")} />
+            <Vouchers data={data} setData={setData} notify={notify} onCreate={() => setModal("voucher")} />
           )}
           {activeNav.id === "routers" && <Routers data={data} />}
-          {activeNav.id === "logs" && <Logs />}
+          {activeNav.id === "logs" && <Logs data={data} />}
           {activeNav.id === "settings" && (
             <SettingsPage data={data} notify={notify} />
           )}
@@ -272,13 +282,28 @@ export default function DashboardClient({
           }}
         />
       )}
+      {modal === "edit-user" && selectedUser && (
+        <EditUserModal user={selectedUser} profiles={data.profiles} close={() => setModal(null)} done={async () => { setModal(null); await refresh(); notify("แก้ไขผู้ใช้งานแล้ว"); }} />
+      )}
       {modal === "voucher" && (
         <VoucherModal
           profiles={data.profiles}
           close={() => setModal(null)}
-          done={(count) => {
+          done={async (count) => {
             setModal(null);
+            await refresh();
             notify(`สร้าง ${count} vouchers เรียบร้อย`);
+          }}
+        />
+      )}
+      {modal === "package" && (
+        <PackageModal
+          item={selectedPackage}
+          close={() => setModal(null)}
+          done={async () => {
+            setModal(null);
+            await refresh();
+            notify(selectedPackage ? "แก้ไขแพ็กเกจแล้ว" : "สร้างแพ็กเกจแล้ว");
           }}
         />
       )}
@@ -589,9 +614,6 @@ function SessionTable({
                       <Power size={14} />
                     </button>
                   )}
-                  <button className="tiny-btn">
-                    <MoreHorizontal size={15} />
-                  </button>
                 </div>
               </td>
             </tr>
@@ -608,11 +630,13 @@ function Users({
   setData,
   onAdd,
   notify,
+  edit,
 }: {
   data: DashboardData;
   setData: (d: DashboardData) => void;
   onAdd: () => void;
   notify: (m: string) => void;
+  edit: (user: HotspotUser) => void;
 }) {
   const [query, setQuery] = useState("");
   const rows = useMemo(
@@ -635,6 +659,15 @@ function Users({
       notify("ลบบัญชีแล้ว");
     } else notify("ลบบัญชีไม่สำเร็จ");
   }
+  async function toggle(user: HotspotUser) {
+    const response = await fetch(`/api/hotspot/users/${encodeURIComponent(user.id)}`, {
+      method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ disabled: !user.disabled }),
+    });
+    if (response.ok) {
+      setData({ ...data, users: data.users.map((item) => item.id === user.id ? { ...item, disabled: !item.disabled } : item) });
+      notify(user.disabled ? "เปิดใช้งานบัญชีแล้ว" : "ระงับบัญชีแล้ว");
+    } else notify("แก้ไขบัญชีไม่สำเร็จ");
+  }
   return (
     <>
       <PageHead
@@ -642,7 +675,7 @@ function Users({
         title="ผู้ใช้งาน WiFi"
         subtitle="สร้าง แก้ไข ระงับ และกำหนดแพ็กเกจให้ผู้ใช้งาน"
       >
-        <button className="secondary-btn">
+        <button className="secondary-btn" onClick={() => downloadCsv("hotspot-users.csv", [["username", "profile", "uptime", "limit", "status"], ...rows.map((x) => [x.name, x.profile, x.uptime, x.limitUptime || "", x.disabled ? "disabled" : "active"])])}>
           <Download size={15} />
           ส่งออก CSV
         </button>
@@ -712,8 +745,9 @@ function Users({
                   </td>
                   <td>
                     <div className="row-actions">
-                      <button className="tiny-btn">
-                        <MoreHorizontal size={15} />
+                      <button className="tiny-btn" title="แก้ไขผู้ใช้" onClick={() => edit(x)}><MoreHorizontal size={15} /></button>
+                      <button className="tiny-btn" title={x.disabled ? "เปิดใช้งาน" : "ระงับบัญชี"} onClick={() => toggle(x)}>
+                        <Power size={14} />
                       </button>
                       <button
                         className="tiny-btn danger"
@@ -729,6 +763,12 @@ function Users({
           </table>
         </div>
       </div>
+      <div className="card table-card">
+        <div className="card-pad card-head"><div><h3>สมาชิกที่สมัครผ่านหน้า WiFi</h3><p>{data.members.length} คน · ข้อมูลจริงจาก MySQL</p></div></div>
+        <div className="table-wrap"><table className="data-table"><thead><tr><th>ชื่อสมาชิก</th><th>เบอร์โทร</th><th>MAC Address</th><th>บัญชี HotSpot</th><th>สมัครเมื่อ</th></tr></thead>
+          <tbody>{data.members.map((member) => <tr key={member.id}><td><strong>{member.fullName}</strong></td><td>{member.phone}</td><td>{member.macAddress}</td><td><span className="badge gray">{member.username}</span></td><td>{new Date(member.createdAt).toLocaleString("th-TH")}</td></tr>)}</tbody>
+        </table>{!data.members.length && <Empty title="ยังไม่มีสมาชิกสมัครผ่านหน้า WiFi" />}</div>
+      </div>
     </>
   );
 }
@@ -737,10 +777,12 @@ function Sessions({
   data,
   setData,
   notify,
+  onRefresh,
 }: {
   data: DashboardData;
   setData: (d: DashboardData) => void;
   notify: (m: string) => void;
+  onRefresh: () => void;
 }) {
   async function disconnect(id: string) {
     const response = await fetch(
@@ -759,7 +801,7 @@ function Sessions({
         title="ออนไลน์ตอนนี้"
         subtitle="ติดตาม session และตัดการเชื่อมต่อได้แบบเรียลไทม์"
       >
-        <button className="secondary-btn">
+        <button className="secondary-btn" onClick={onRefresh}>
           <RefreshCw size={15} />
           รีเฟรช
         </button>
@@ -802,73 +844,43 @@ function Sessions({
   );
 }
 
-function Packages({ data }: { data: DashboardData }) {
+function Packages({ data, setData, notify, edit, add }: { data: DashboardData; setData: (d: DashboardData) => void; notify: (m: string) => void; edit: (item: HotspotProfile) => void; add: () => void }) {
   const icons = [Zap, Clock3, ShieldCheck, Gauge];
+  async function remove(item: HotspotProfile) {
+    if (item.isDefault || item.name === data.settings.freeProfile) return notify("ไม่สามารถลบแพ็กเกจ default หรือแพ็กเกจฟรีได้");
+    if (!confirm(`ลบแพ็กเกจ ${item.name} หรือไม่?`)) return;
+    const response = await fetch(`/api/packages/${encodeURIComponent(item.id)}`, { method: "DELETE" });
+    if (response.ok) {
+      setData({ ...data, packages: data.packages.filter((x) => x.id !== item.id), profiles: data.profiles.filter((x) => x !== item.name) });
+      notify("ลบแพ็กเกจแล้ว");
+    } else notify("ลบแพ็กเกจไม่สำเร็จ อาจยังมีผู้ใช้แพ็กเกจนี้อยู่");
+  }
   return (
     <>
-      <PageHead
-        eyebrow="Speed & limits"
-        title="แพ็กเกจ HotSpot"
-        subtitle="จัดการความเร็ว ระยะเวลา และข้อจำกัดการใช้งาน"
-      >
-        <button className="primary-btn">
-          <Plus size={16} />
-          สร้างแพ็กเกจ
-        </button>
+      <PageHead eyebrow="Speed & limits" title="แพ็กเกจ HotSpot" subtitle="จัดการความเร็ว ระยะเวลา และข้อจำกัดการใช้งาน">
+        <button className="primary-btn" onClick={add}><Plus size={16} />สร้างแพ็กเกจ</button>
       </PageHead>
       <div className="section-grid">
-        {data.profiles.map((name, i) => {
+        {data.packages.map((item, i) => {
           const Icon = icons[i % icons.length];
           return (
-            <div className="card package-card" key={name}>
-              <span className="package-icon">
-                <Icon size={20} />
-              </span>
-              <h3>{name}</h3>
-              <p>
-                {i === 0
-                  ? "ค่าเริ่มต้นของระบบ"
-                  : i % 2
-                    ? "ความเร็ว 5 Mbps · ใช้งาน 1 วัน"
-                    : "ความเร็ว 10 Mbps · ใช้งาน 2 ชั่วโมง"}
-              </p>
+            <div className="card package-card" key={item.id}>
+              <span className="package-icon"><Icon size={20} /></span>
+              <h3>{item.name}{item.name === data.settings.freeProfile ? " · Free" : ""}</h3>
+              <p>ความเร็ว {item.rateLimit || "ไม่จำกัด"} · Session {item.sessionTimeout || "ไม่จำกัด"} · {item.sharedUsers} อุปกรณ์</p>
               <div className="package-meta">
-                <span>
-                  ผู้ใช้งาน{" "}
-                  <strong>
-                    {data.users.filter((x) => x.profile === name).length}
-                  </strong>
-                </span>
-                <span>
-                  Active{" "}
-                  <strong>
-                    {
-                      data.active.filter(
-                        (a) =>
-                          data.users.find((u) => u.name === a.user)?.profile ===
-                          name,
-                      ).length
-                    }
-                  </strong>
-                </span>
+                <span>ผู้ใช้งาน <strong>{data.users.filter((x) => x.profile === item.name).length}</strong></span>
+                <span>Active <strong>{data.active.filter((a) => data.users.find((u) => u.name === a.user)?.profile === item.name).length}</strong></span>
+              </div>
+              <div className="row-actions" style={{ marginTop: 14 }}>
+                <button className="secondary-btn" onClick={() => edit(item)}>แก้ไข</button>
+                {!item.isDefault && item.name !== data.settings.freeProfile && <button className="tiny-btn danger" title="ลบแพ็กเกจ" onClick={() => remove(item)}><Trash2 size={14} /></button>}
               </div>
             </div>
           );
         })}
-        <button
-          className="card package-card"
-          style={{
-            borderStyle: "dashed",
-            cursor: "pointer",
-            background: "transparent",
-            textAlign: "left",
-          }}
-        >
-          <span className="package-icon">
-            <Plus size={20} />
-          </span>
-          <h3>เพิ่มแพ็กเกจใหม่</h3>
-          <p>ตั้งค่า rate limit และ session timeout</p>
+        <button className="card package-card" style={{ borderStyle: "dashed", cursor: "pointer", background: "transparent", textAlign: "left" }} onClick={add}>
+          <span className="package-icon"><Plus size={20} /></span><h3>เพิ่มแพ็กเกจใหม่</h3><p>ตั้งค่า rate limit และ session timeout</p>
         </button>
       </div>
     </>
@@ -877,12 +889,21 @@ function Packages({ data }: { data: DashboardData }) {
 
 function Vouchers({
   data,
+  setData,
+  notify,
   onCreate,
 }: {
   data: DashboardData;
+  setData: (d: DashboardData) => void;
+  notify: (m: string) => void;
   onCreate: () => void;
 }) {
-  const codes = ["NT-8K4P2M", "NT-7Q9X1A", "NT-2W6R8C", "NT-5M3K9E"];
+  async function remove(id: number) {
+    if (!confirm("ลบ Voucher นี้หรือไม่?")) return;
+    const response = await fetch(`/api/vouchers/${id}`, { method: "DELETE" });
+    if (response.ok) { setData({ ...data, vouchers: data.vouchers.filter((x) => x.id !== id) }); notify("ลบ Voucher แล้ว"); }
+    else notify("ลบ Voucher ไม่สำเร็จ");
+  }
   return (
     <>
       <PageHead
@@ -890,7 +911,7 @@ function Vouchers({
         title="WiFi Vouchers"
         subtitle="สร้างรหัสเข้าใช้งานแบบชุด พร้อมพิมพ์และส่งออก"
       >
-        <button className="secondary-btn">
+        <button className="secondary-btn" onClick={() => downloadCsv("wifi-vouchers.csv", [["code", "password", "profile", "time_limit", "status"], ...data.vouchers.map((x) => [x.code, x.password, x.profile, x.timeLimit, x.status])])}>
           <Download size={15} />
           ส่งออก
         </button>
@@ -904,7 +925,7 @@ function Vouchers({
           featured
           icon={<TicketCheck size={18} />}
           label="พร้อมใช้งาน"
-          value="48"
+          value={String(data.vouchers.filter((x) => x.status === "available").length)}
           foot="รหัสที่ยังไม่ถูกใช้"
           suffix="Available"
         />
@@ -912,7 +933,7 @@ function Vouchers({
           icon={<Activity size={18} />}
           label="กำลังใช้งาน"
           value={String(
-            data.active.filter((x) => x.user.startsWith("voucher")).length,
+            data.vouchers.filter((voucher) => data.active.some((session) => session.user === voucher.code)).length,
           )}
           foot="Activated vouchers"
           suffix="Active"
@@ -920,14 +941,14 @@ function Vouchers({
         <Stat
           icon={<Clock3 size={18} />}
           label="หมดอายุ"
-          value="12"
+          value={String(data.vouchers.filter((x) => x.status === "expired").length)}
           foot="ในเดือนนี้"
           suffix="Expired"
         />
         <Stat
           icon={<Box size={18} />}
           label="สร้างทั้งหมด"
-          value="128"
+          value={String(data.vouchers.length)}
           foot="ทุกชุด"
           suffix="Total"
         />
@@ -936,7 +957,7 @@ function Vouchers({
         <div className="card-pad card-head">
           <div>
             <h3>รหัสล่าสุด</h3>
-            <p>ชุด Summer Guest · สร้างวันนี้</p>
+            <p>ข้อมูลจริงจาก MySQL และบัญชีบน MikroTik</p>
           </div>
         </div>
         <div className="table-wrap">
@@ -951,40 +972,39 @@ function Vouchers({
               </tr>
             </thead>
             <tbody>
-              {codes.map((c, i) => (
-                <tr key={c}>
+              {data.vouchers.map((voucher) => (
+                <tr key={voucher.id}>
                   <td>
                     <div className="user-cell">
                       <span className="user-dot">
                         <KeyRound size={15} />
                       </span>
-                      <strong style={{ letterSpacing: ".05em" }}>{c}</strong>
+                      <span><strong style={{ letterSpacing: ".05em" }}>{voucher.code}</strong><small>{voucher.password}</small></span>
                     </div>
                   </td>
-                  <td>{i % 2 ? "daily-5mbps" : "guest-2h"}</td>
-                  <td>{i % 2 ? "1 วัน" : "2 ชั่วโมง"}</td>
+                  <td>{voucher.profile}</td>
+                  <td>{voucher.timeLimit || "ไม่จำกัด"}</td>
                   <td>
-                    <span className={`badge ${i === 3 ? "orange" : ""}`}>
-                      {i === 3 ? "ใช้งานแล้ว" : "พร้อมใช้"}
+                    <span className={`badge ${voucher.status !== "available" ? "orange" : ""}`}>
+                      {voucher.status}
                     </span>
                   </td>
                   <td>
                     <div className="row-actions">
                       <button
                         className="tiny-btn"
-                        onClick={() => navigator.clipboard.writeText(c)}
+                        onClick={() => navigator.clipboard.writeText(`${voucher.code} / ${voucher.password}`)}
                       >
                         <Copy size={14} />
                       </button>
-                      <button className="tiny-btn">
-                        <MoreHorizontal size={15} />
-                      </button>
+                      <button className="tiny-btn danger" onClick={() => remove(voucher.id)}><Trash2 size={14} /></button>
                     </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {!data.vouchers.length && <Empty title="ยังไม่มี Voucher" />}
         </div>
       </div>
     </>
@@ -999,9 +1019,9 @@ function Routers({ data }: { data: DashboardData }) {
         title="อุปกรณ์เครือข่าย"
         subtitle="สถานะ Router และ Interface ทั้งหมด"
       >
-        <button className="primary-btn">
-          <Plus size={16} />
-          เพิ่ม Router
+        <button className="primary-btn" onClick={() => window.location.reload()}>
+          <RefreshCw size={16} />
+          ตรวจสอบใหม่
         </button>
       </PageHead>
       <div className="card card-pad" style={{ marginBottom: 18 }}>
@@ -1085,33 +1105,7 @@ function Routers({ data }: { data: DashboardData }) {
   );
 }
 
-function Logs() {
-  const logs = [
-    {
-      a: "ผู้ใช้เข้าสู่ระบบ",
-      r: "guest-4821 · 10.10.0.21",
-      t: "2 นาทีที่แล้ว",
-      i: Activity,
-    },
-    {
-      a: "สร้าง Voucher ชุดใหม่",
-      r: "Summer Guest · 20 รหัส",
-      t: "18 นาทีที่แล้ว",
-      i: Gift,
-    },
-    {
-      a: "Router reconnect",
-      r: "NT-HOTSPOT-01 · API 8728",
-      t: "1 ชั่วโมงที่แล้ว",
-      i: RouterIcon,
-    },
-    {
-      a: "ตัดการเชื่อมต่อ",
-      r: "voucher-1H7K · admin action",
-      t: "3 ชั่วโมงที่แล้ว",
-      i: Power,
-    },
-  ];
+function Logs({ data }: { data: DashboardData }) {
   return (
     <>
       <PageHead
@@ -1119,7 +1113,7 @@ function Logs() {
         title="บันทึกระบบ"
         subtitle="ตรวจสอบกิจกรรมผู้ดูแลและเหตุการณ์จาก RouterOS"
       >
-        <button className="secondary-btn">
+        <button className="secondary-btn" onClick={() => downloadCsv("audit-logs.csv", [["action", "resource", "detail", "admin", "created_at"], ...data.logs.map((x) => [x.action, x.resource, JSON.stringify(x.detail || {}), x.adminName, x.createdAt])])}>
           <Download size={15} />
           ส่งออก Logs
         </button>
@@ -1136,25 +1130,26 @@ function Logs() {
               </tr>
             </thead>
             <tbody>
-              {logs.map(({ a, r, t, i: Icon }) => (
-                <tr key={a + t}>
+              {data.logs.map((log) => (
+                <tr key={log.id}>
                   <td>
                     <div className="user-cell">
                       <span className="user-dot">
-                        <Icon size={15} />
+                        <FileClock size={15} />
                       </span>
-                      <strong>{a}</strong>
+                      <strong>{log.action}</strong>
                     </div>
                   </td>
-                  <td>{r}</td>
+                  <td>{log.resource} · {JSON.stringify(log.detail || {})}</td>
                   <td>
-                    <span className="badge gray">system</span>
+                    <span className="badge gray">{log.adminName}</span>
                   </td>
-                  <td>{t}</td>
+                  <td>{new Date(log.createdAt).toLocaleString("th-TH")}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {!data.logs.length && <Empty title="ยังไม่มีบันทึกระบบ" />}
         </div>
       </div>
     </>
@@ -1169,7 +1164,9 @@ function SettingsPage({
   notify: (m: string) => void;
 }) {
   const [testing, setTesting] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [result, setResult] = useState("");
+  const [settings, setSettings] = useState(data.settings);
   async function test() {
     setTesting(true);
     setResult("");
@@ -1180,6 +1177,13 @@ function SettingsPage({
     );
     setTesting(false);
   }
+  async function save(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setSaving(true); setResult("");
+    const response = await fetch("/api/settings/wifi", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(settings) });
+    const body = await response.json(); setSaving(false);
+    if (response.ok) { setResult("บันทึกแล้ว และซิงก์แพ็กเกจฟรีไปยัง MikroTik เรียบร้อย"); notify("บันทึกการตั้งค่า WiFi แล้ว"); }
+    else setResult(body.error || "บันทึกไม่สำเร็จ");
+  }
   return (
     <>
       <PageHead
@@ -1187,14 +1191,23 @@ function SettingsPage({
         title="ตั้งค่าระบบ"
         subtitle="การเชื่อมต่อ RouterOS ความปลอดภัย และข้อมูลแบรนด์"
       />
-      <div className="settings-layout">
-        <div className="card settings-nav">
-          <button className="active">RouterOS</button>
-          <button>ข้อมูล WiFi</button>
-          <button>ผู้ดูแลระบบ</button>
-          <button>การแจ้งเตือน</button>
-          <button>สำรองข้อมูล</button>
-        </div>
+      <div className="settings-stack">
+        <form className="card settings-form" onSubmit={save}>
+          <h3>แพ็กเกจสมาชิกฟรี</h3>
+          <p>ค่าที่บันทึกจะถูกใช้กับผู้สมัครใหม่และซิงก์บัญชี Self-register เดิมบน MikroTik</p>
+          <div className="form-grid">
+            <div className="field wide"><label>ชื่อ WiFi / แบรนด์</label><input value={settings.brandName} onChange={(e) => setSettings({ ...settings, brandName: e.target.value })} required /></div>
+            <div className="field"><label>ชื่อ Profile บน MikroTik</label><input value={settings.freeProfile} onChange={(e) => setSettings({ ...settings, freeProfile: e.target.value })} required /></div>
+            <div className="field"><label>เวลารวมต่อสมาชิก</label><input value={settings.freeLimitUptime} onChange={(e) => setSettings({ ...settings, freeLimitUptime: e.target.value })} placeholder="เช่น 2h, 1d" required /></div>
+            <div className="field"><label>ความเร็ว Upload/Download</label><input value={settings.freeRateLimit} onChange={(e) => setSettings({ ...settings, freeRateLimit: e.target.value })} placeholder="เช่น 5M/5M" /></div>
+            <div className="field"><label>เวลาสูงสุดต่อ Session</label><input value={settings.freeSessionTimeout} onChange={(e) => setSettings({ ...settings, freeSessionTimeout: e.target.value })} placeholder="เช่น 1h" /></div>
+            <div className="field"><label>จำนวนอุปกรณ์พร้อมกัน</label><input type="number" min="1" max="100" value={settings.freeSharedUsers} onChange={(e) => setSettings({ ...settings, freeSharedUsers: Number(e.target.value) })} /></div>
+            <div className="field"><label>Data limit (Bytes, 0 = ไม่จำกัด)</label><input type="number" min="0" value={settings.freeDataLimit || 0} onChange={(e) => setSettings({ ...settings, freeDataLimit: Number(e.target.value) || null })} /></div>
+            <div className="field wide"><label>ข้อความติดต่อ</label><input value={settings.supportText} onChange={(e) => setSettings({ ...settings, supportText: e.target.value })} /></div>
+            <label className="toggle-row wide"><input type="checkbox" checked={settings.registrationEnabled} onChange={(e) => setSettings({ ...settings, registrationEnabled: e.target.checked })} /> เปิดรับสมัครสมาชิกฟรี</label>
+          </div>
+          <div className="modal-actions"><button className="primary-btn" disabled={saving}><ShieldCheck size={15} />{saving ? "กำลังซิงก์..." : "บันทึกและซิงก์ MikroTik"}</button></div>
+        </form>
         <div className="card settings-form">
           <h3>การเชื่อมต่อ MikroTik</h3>
           <p>
@@ -1208,7 +1221,7 @@ function SettingsPage({
             </div>
             <div className="field wide">
               <label>Host / IP address</label>
-              <input defaultValue="192.168.200.1" readOnly />
+              <input defaultValue="กำหนดจาก MIKROTIK_HOST ใน .env" readOnly />
             </div>
             <div className="field">
               <label>API port</label>
@@ -1235,15 +1248,6 @@ function SettingsPage({
             <button className="secondary-btn" onClick={test} disabled={testing}>
               <RadioTower size={15} />
               {testing ? "กำลังทดสอบ..." : "ทดสอบการเชื่อมต่อ"}
-            </button>
-            <button
-              className="primary-btn"
-              onClick={() =>
-                notify("แก้ค่าการเชื่อมต่อในไฟล์ .env แล้ว restart Dashboard")
-              }
-            >
-              <ShieldCheck size={15} />
-              วิธีตั้งค่า
             </button>
           </div>
         </div>
@@ -1361,6 +1365,34 @@ function AddUserModal({
   );
 }
 
+function EditUserModal({ user, profiles, close, done }: { user: HotspotUser; profiles: string[]; close: () => void; done: () => void }) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setLoading(true); setError("");
+    const form = new FormData(e.currentTarget);
+    const password = String(form.get("password") || "");
+    const payload: { profile: string; password?: string } = { profile: String(form.get("profile")) };
+    if (password) payload.password = password;
+    const response = await fetch(`/api/hotspot/users/${encodeURIComponent(user.id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+    const body = await response.json(); setLoading(false);
+    if (response.ok) done(); else setError(body.error || "แก้ไขผู้ใช้ไม่สำเร็จ");
+  }
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <form className="modal" onSubmit={submit}>
+        <div className="modal-head"><div><span className="eyebrow">HotSpot account</span><h2>แก้ไข {user.name}</h2></div><button type="button" className="modal-close" onClick={close}><X size={17} /></button></div>
+        {error && <div className="form-error">{error}</div>}
+        <div className="form-grid">
+          <div className="field wide"><label>แพ็กเกจ</label><select name="profile" defaultValue={user.profile}>{profiles.map((x) => <option key={x}>{x}</option>)}</select></div>
+          <div className="field wide"><label>รหัสผ่านใหม่ (เว้นว่างเพื่อใช้รหัสเดิม)</label><input name="password" type="password" autoComplete="new-password" /></div>
+        </div>
+        <div className="modal-actions"><button type="button" className="secondary-btn" onClick={close}>ยกเลิก</button><button className="primary-btn" disabled={loading}>{loading ? "กำลังบันทึก..." : "บันทึก"}</button></div>
+      </form>
+    </div>
+  );
+}
+
 function VoucherModal({
   profiles,
   close,
@@ -1436,6 +1468,35 @@ function VoucherModal({
             {loading ? "กำลังสร้าง..." : "สร้างรหัส"}
           </button>
         </div>
+      </form>
+    </div>
+  );
+}
+
+function PackageModal({ item, close, done }: { item: HotspotProfile | null; close: () => void; done: () => void }) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault(); setLoading(true); setError("");
+    const payload = Object.fromEntries(new FormData(e.currentTarget));
+    const url = item ? `/api/packages/${encodeURIComponent(item.id)}` : "/api/packages";
+    const response = await fetch(url, { method: item ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) });
+    const body = await response.json(); setLoading(false);
+    if (response.ok) done(); else setError(body.error || "บันทึกแพ็กเกจไม่สำเร็จ");
+  }
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <form className="modal" onSubmit={submit}>
+        <div className="modal-head"><div><span className="eyebrow">RouterOS user profile</span><h2>{item ? "แก้ไขแพ็กเกจ" : "สร้างแพ็กเกจ"}</h2></div><button type="button" className="modal-close" onClick={close}><X size={17} /></button></div>
+        {error && <div className="form-error">{error}</div>}
+        <div className="form-grid">
+          <div className="field wide"><label>ชื่อแพ็กเกจ</label><input name="name" defaultValue={item?.name || ""} readOnly={item?.isDefault} placeholder="guest-5mbps" required /></div>
+          <div className="field"><label>Rate limit (Upload/Download)</label><input name="rateLimit" defaultValue={item?.rateLimit || ""} placeholder="5M/5M" /></div>
+          <div className="field"><label>Session timeout</label><input name="sessionTimeout" defaultValue={item?.sessionTimeout || ""} placeholder="1h" /></div>
+          <div className="field"><label>Idle timeout</label><input name="idleTimeout" defaultValue={item?.idleTimeout || "none"} placeholder="none" /></div>
+          <div className="field"><label>Shared users</label><input name="sharedUsers" type="number" min="1" max="100" defaultValue={item?.sharedUsers || 1} /></div>
+        </div>
+        <div className="modal-actions"><button type="button" className="secondary-btn" onClick={close}>ยกเลิก</button><button className="primary-btn" disabled={loading}>{loading ? "กำลังบันทึก..." : "บันทึกแพ็กเกจ"}</button></div>
       </form>
     </div>
   );

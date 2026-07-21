@@ -1,5 +1,7 @@
 import { demoDashboard } from "../demo";
-import type { ActiveSession, DashboardData, HotspotUser, InterfaceItem } from "../types";
+import { getDb } from "../db";
+import { getWifiSettings } from "../settings";
+import type { ActiveSession, AuditItem, DashboardData, HotspotUser, InterfaceItem, MemberItem, VoucherItem } from "../types";
 import { withRouter } from "./client";
 
 const num = (value?: string) => Number(value || 0);
@@ -71,6 +73,13 @@ export async function getDashboardData(): Promise<DashboardData> {
       id: x[".id"], name: x.name, type: x.type, running: yes(x.running), disabled: yes(x.disabled),
       rxByte: num(x["rx-byte"]), txByte: num(x["tx-byte"]),
     }));
+    const db = getDb();
+    const [settings, voucherRows, logRows, memberRows] = await Promise.all([
+      getWifiSettings(),
+      db ? db.query("SELECT id, code, password, profile, time_limit, status, created_at FROM vouchers ORDER BY id DESC LIMIT 200").then(([rows]) => rows as Record<string, unknown>[]) : [],
+      db ? db.query("SELECT l.id, l.action, l.resource, l.detail, l.created_at, COALESCE(a.name, 'system') admin_name FROM audit_logs l LEFT JOIN admins a ON a.id=l.admin_id ORDER BY l.id DESC LIMIT 200").then(([rows]) => rows as Record<string, unknown>[]) : [],
+      db ? db.query("SELECT id, full_name, phone, mac_address, username, profile, status, created_at FROM members ORDER BY id DESC LIMIT 500").then(([rows]) => rows as Record<string, unknown>[]) : [],
+    ]);
     return {
       demo: false,
       router: {
@@ -79,6 +88,32 @@ export async function getDashboardData(): Promise<DashboardData> {
         cpuLoad: num(r["cpu-load"]), memoryUsed: num(r["total-memory"]) - num(r["free-memory"]), memoryTotal: num(r["total-memory"]),
       },
       users, active, interfaces, profiles: profileRows.map((x) => x.name),
+      packages: profileRows.map((x) => ({
+        id: x[".id"],
+        name: x.name,
+        rateLimit: x["rate-limit"] || "",
+        sessionTimeout: x["session-timeout"] || "",
+        idleTimeout: x["idle-timeout"] || "none",
+        sharedUsers: num(x["shared-users"] || "1"),
+        isDefault: yes(x.default),
+      })),
+      vouchers: voucherRows.map((x) => ({
+        id: Number(x.id), code: String(x.code), password: String(x.password), profile: String(x.profile),
+        timeLimit: x.time_limit ? String(x.time_limit) : "",
+        status: (active.some((session) => session.user === String(x.code)) ? "active" : String(x.status)) as VoucherItem["status"],
+        createdAt: new Date(String(x.created_at)).toISOString(),
+      })),
+      logs: logRows.map((x) => ({
+        id: Number(x.id), action: String(x.action), resource: String(x.resource),
+        detail: typeof x.detail === "string" ? JSON.parse(x.detail) : (x.detail as AuditItem["detail"]),
+        adminName: String(x.admin_name), createdAt: new Date(String(x.created_at)).toISOString(),
+      })),
+      members: memberRows.map((x) => ({
+        id: Number(x.id), fullName: String(x.full_name), phone: String(x.phone), macAddress: String(x.mac_address),
+        username: String(x.username), profile: String(x.profile), status: String(x.status),
+        createdAt: new Date(String(x.created_at)).toISOString(),
+      } as MemberItem)),
+      settings,
       traffic: sampleWanTraffic(interfaceRows),
     };
   });
@@ -89,6 +124,84 @@ export async function addHotspotUser(input: { name: string; password: string; pr
     name: input.name, password: input.password, profile: input.profile,
     "limit-uptime": input.limitUptime, comment: input.comment,
   }));
+}
+
+export async function upsertHotspotUser(input: { name: string; password: string; profile: string; limitUptime?: string; limitBytesTotal?: number; comment?: string }) {
+  return withRouter(async (router) => {
+    const users = await router.command("/ip/hotspot/user/print");
+    const existing = users.find((row) => row.name === input.name);
+    const params = {
+      name: input.name,
+      password: input.password,
+      profile: input.profile,
+      "limit-uptime": input.limitUptime,
+      "limit-bytes-total": input.limitBytesTotal || undefined,
+      comment: input.comment,
+      disabled: false,
+    };
+    if (existing) {
+      await router.command("/ip/hotspot/user/set", { ".id": existing[".id"], ...params });
+      return existing[".id"];
+    }
+    const result = await router.command("/ip/hotspot/user/add", params);
+    return result[0]?.[".id"] || "";
+  });
+}
+
+export async function addHotspotProfile(input: { name: string; rateLimit?: string; sessionTimeout?: string; idleTimeout?: string; sharedUsers?: number }) {
+  return withRouter((r) => r.command("/ip/hotspot/user/profile/add", {
+    name: input.name, "rate-limit": input.rateLimit, "session-timeout": input.sessionTimeout,
+    "idle-timeout": input.idleTimeout || "none", "shared-users": input.sharedUsers || 1,
+  }));
+}
+
+export async function setHotspotProfile(id: string, input: { name?: string; rateLimit?: string; sessionTimeout?: string; idleTimeout?: string; sharedUsers?: number }) {
+  return withRouter((r) => r.command("/ip/hotspot/user/profile/set", {
+    ".id": id, name: input.name, "rate-limit": input.rateLimit, "session-timeout": input.sessionTimeout,
+    "idle-timeout": input.idleTimeout, "shared-users": input.sharedUsers,
+  }));
+}
+
+export async function removeHotspotProfile(id: string) {
+  return withRouter((r) => r.command("/ip/hotspot/user/profile/remove", { ".id": id }));
+}
+
+export async function ensureHotspotProfile(input: { name: string; rateLimit: string; sessionTimeout: string; sharedUsers: number }) {
+  return withRouter(async (router) => {
+    const profiles = await router.command("/ip/hotspot/user/profile/print");
+    const existing = profiles.find((row) => row.name === input.name);
+    if (existing) return existing[".id"];
+    const result = await router.command("/ip/hotspot/user/profile/add", {
+      name: input.name, "rate-limit": input.rateLimit, "session-timeout": input.sessionTimeout,
+      "idle-timeout": "none", "shared-users": input.sharedUsers, "add-mac-cookie": false,
+    });
+    return result[0]?.[".id"] || "";
+  });
+}
+
+export async function syncFreePlan(input: { profile: string; rateLimit: string; sessionTimeout: string; sharedUsers: number; limitUptime: string; limitBytesTotal?: number | null }) {
+  return withRouter(async (router) => {
+    const profiles = await router.command("/ip/hotspot/user/profile/print");
+    const existing = profiles.find((row) => row.name === input.profile);
+    const profileParams = {
+      name: input.profile,
+      "rate-limit": input.rateLimit,
+      "session-timeout": input.sessionTimeout,
+      "idle-timeout": "none",
+      "shared-users": input.sharedUsers,
+      "add-mac-cookie": false,
+    };
+    if (existing) await router.command("/ip/hotspot/user/profile/set", { ".id": existing[".id"], ...profileParams });
+    else await router.command("/ip/hotspot/user/profile/add", profileParams);
+
+    const users = await router.command("/ip/hotspot/user/print");
+    for (const user of users.filter((row) => row.comment?.startsWith("Self-register"))) {
+      await router.command("/ip/hotspot/user/set", {
+        ".id": user[".id"], profile: input.profile, "limit-uptime": input.limitUptime,
+        "limit-bytes-total": input.limitBytesTotal || 0,
+      });
+    }
+  });
 }
 
 export async function setHotspotUser(id: string, input: { disabled?: boolean; profile?: string; password?: string }) {

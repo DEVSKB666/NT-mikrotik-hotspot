@@ -47,6 +47,18 @@ export function demoDashboard(): DashboardData {
       { id: "*3", name: "wlan1", type: "wlan", running: true, disabled: false, rxByte: 920_000_000, txByte: 3_140_000_000 },
     ],
     profiles: ["default", "guest-2h", "daily-5mbps", "staff-unlimited"],
+    packages: [
+      { id: "*0", name: "default", rateLimit: "", sessionTimeout: "", idleTimeout: "none", sharedUsers: 1, isDefault: true },
+      { id: "*1", name: "free-wifi", rateLimit: "5M/5M", sessionTimeout: "1h", idleTimeout: "none", sharedUsers: 1, isDefault: false },
+    ],
+    vouchers: [],
+    logs: [],
+    members: [],
+    settings: {
+      brandName: "N&T Free WiFi", registrationEnabled: true, freeProfile: "free-wifi", freeLimitUptime: "2h",
+      freeRateLimit: "5M/5M", freeSessionTimeout: "1h", freeSharedUsers: 1, freeDataLimit: null,
+      supportText: "ติดต่อผู้ดูแลระบบ", termsUrl: "", privacyUrl: "",
+    },
     traffic,
   };
 }

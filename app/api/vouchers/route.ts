@@ -9,6 +9,15 @@ const schema = z.object({ count: z.coerce.number().int().min(1).max(100), prefix
 const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const randomCode = () => Array.from(crypto.randomBytes(6), b => alphabet[b % alphabet.length]).join("");
 
+export async function GET() {
+  const session = await readSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const db = getDb();
+  if (!db) return NextResponse.json([]);
+  const [rows] = await db.query("SELECT id, code, password, profile, time_limit timeLimit, status, created_at createdAt FROM vouchers ORDER BY id DESC LIMIT 500");
+  return NextResponse.json(rows);
+}
+
 export async function POST(request: Request) {
   const session = await readSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

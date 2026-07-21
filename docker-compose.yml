@@ -6,9 +6,9 @@ services:
       - "127.0.0.1:3306:3306"
     environment:
       MYSQL_DATABASE: mikrotik_hotspot
-      MYSQL_USER: hotspot
-      MYSQL_PASSWORD: hotspot_password
-      MYSQL_ROOT_PASSWORD: change_root_password
+      MYSQL_USER: ${MYSQL_USER:-hotspot}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-hotspot_password}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change_root_password}
     volumes:
       - mysql_data:/var/lib/mysql
       - ./database/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
@@ -23,12 +23,13 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: mysql://hotspot:hotspot_password@mysql:3306/mikrotik_hotspot
+      DATABASE_URL: ${DATABASE_URL_DOCKER:-mysql://hotspot:hotspot_password@mysql:3306/mikrotik_hotspot}
     ports:
       - "3000:3000"
     depends_on:
       mysql:
         condition: service_healthy
+    command: ["sh", "-c", "node scripts/migrate-db.mjs && node scripts/init-db.mjs && node server.js"]
 
 volumes:
   mysql_data:
