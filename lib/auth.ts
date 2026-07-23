@@ -16,10 +16,12 @@ export async function createSession(user: SessionUser) {
     .setExpirationTime("12h")
     .sign(secret());
   const store = await cookies();
+  const secureCookie = process.env.AUTH_COOKIE_SECURE === "true"
+    || (process.env.AUTH_COOKIE_SECURE !== "false" && process.env.NODE_ENV === "production");
   store.set(cookieName, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: secureCookie,
     path: "/",
     maxAge: 60 * 60 * 12,
   });
